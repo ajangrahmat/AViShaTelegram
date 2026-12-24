@@ -1,0 +1,166 @@
+// AViShaTelegram - Example 10: FreeRTOS polling diagnostics
+// Diagnostic example for investigating HTTPS failures from a FreeRTOS task.
+//
+// This example intentionally uses a sketch-owned task so DNS, heap, and stack
+// can be inspected immediately before and after getUpdates().
+//
+// IMPORTANT:
+// - Keep every bot method inside telegramTask()/handleTelegramMessage().
+// - Do not call bot methods from loop() while this task is running.
+// - This is diagnostic polling, not non-blocking HTTP.
+// - setInsecureTLS(true) is for testing only. Use setCACert() in production.
+
+#include <WiFi.h>
+#include <AViShaTelegram.h>
+#include <esp_heap_caps.h>
+
+const char *WIFI_SSID = "NAMA_WIFI";
+const char *WIFI_PASS = "PASSWORD_WIFI";
+const char *BOT_TOKEN = "TOKEN_BOTFATHER";
+const char *ALLOWED_CHAT_ID = "123456789";
+
+AViShaTelegram bot;
+
+const uint32_t TELEGRAM_POLL_INTERVAL_MS = 1000;
+
+void connectWiFi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+
+  Serial.print("Connecting to WiFi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(300);
+    Serial.print(".");
+  }
+
+  Serial.println();
+  Serial.print("WiFi connected. IP: ");
+  Serial.println(WiFi.localIP());
+}
+
+void printMemoryDiagnostics() {
+  Serial.printf("[TG] Free heap: %u bytes\n",
+                static_cast<unsigned>(ESP.getFreeHeap()));
+
+  Serial.printf("[TG] Free internal heap: %u bytes\n",
+                static_cast<unsigned>(
+                  heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+
+  Serial.printf("[TG] Largest internal block: %u bytes\n",
+                static_cast<unsigned>(
+                  heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+
+  Serial.printf("[TG] Task stack high-water mark: %u bytes\n",
+                static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+}
+
+void handleTelegramMessage(const AViShaTelegramMessage &message) {
+  Serial.print("[TG] Message: ");
+  Serial.println(message.text);
+
+  if (message.command == "start") {
+    bot.sendMessageTo(message.chatId,
+      "ESP32 Telegram bot aktif. Kirim /help untuk melihat perintah.");
+  } else if (message.command == "help") {
+    bot.sendMessageTo(message.chatId,
+      "/start - Mulai bot\n/status - Status ESP32\n/help - Bantuan");
+  } else if (message.command == "status") {
+    String reply = "ESP32 online\n";
+    reply += "WiFi RSSI: " + String(WiFi.RSSI()) + " dBm";
+    bot.sendMessageTo(message.chatId, reply);
+  } else {
+    bot.sendMessageTo(message.chatId,
+      "Perintah tidak dikenal. Kirim /help.");
+  }
+}
+
+void telegramTask(void *parameter) {
+  for (;;) {
+    if (WiFi.status() != WL_CONNECTED) {
+      Serial.println("[TG] WiFi disconnected; waiting for reconnect.");
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
+
+    Serial.println("\n[TG] --- Before Telegram request ---");
+
+    IPAddress telegramIP;
+    const bool dnsOK = WiFi.hostByName("api.telegram.org", telegramIP);
+
+    Serial.printf("[TG] DNS: %s", dnsOK ? "OK" : "FAILED");
+    if (dnsOK) {
+      Serial.printf(" - %s", telegramIP.toString().c_str());
+    }
+    Serial.println();
+
+    printMemoryDiagnostics();
+
+    if (!dnsOK) {
+      Serial.println("[TG] Skipping request because DNS lookup failed.");
+      vTaskDelay(pdMS_TO_TICKS(5000));
+      continue;
+    }
+
+    const bool success = bot.getUpdates(0);
+
+    if (success) {
+      const uint8_t count = bot.getMessageCount();
+
+      for (uint8_t i = 0; i < count; i++) {
+        AViShaTelegramMessage message;
+        if (bot.getMessage(i, message)) {
+          handleTelegramMessage(message);
+        }
+      }
+    } else {
+      Serial.printf("[TG] HTTP code: %d\n", bot.getHTTPCode());
+      Serial.print("[TG] Error: ");
+      Serial.println(bot.getLastError());
+    }
+
+    Serial.println("[TG] --- After Telegram request ---");
+    printMemoryDiagnostics();
+
+    vTaskDelay(pdMS_TO_TICKS(TELEGRAM_POLL_INTERVAL_MS));
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  connectWiFi();
+
+  bot.setBotToken(BOT_TOKEN);
+  bot.setAllowedChatId(ALLOWED_CHAT_ID);
+  bot.setTimeout(15000);
+  bot.setUpdateLimit(10);
+  bot.setInsecureTLS(true); // Testing only. Configure a CA certificate in production.
+
+  if (!bot.begin()) {
+    Serial.print("[TG] Initialization failed: ");
+    Serial.println(bot.getLastError());
+    return;
+  }
+
+  const BaseType_t taskCreated = xTaskCreate(
+    telegramTask,
+    "TelegramDiag",
+    8192,
+    nullptr,
+    1,
+    nullptr
+  );
+
+  if (taskCreated != pdPASS) {
+    Serial.println("[TG] Failed to create diagnostic task.");
+  } else {
+    Serial.println("[TG] Diagnostic polling task started.");
+  }
+}
+
+void loop() {
+  // Keep the main application here.
+  // Do not call bot methods while telegramTask() is running.
+  delay(10);
+}
