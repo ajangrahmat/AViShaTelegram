@@ -92,7 +92,7 @@ Library tidak memanggil `getUpdates()` dari `loop()` secara otomatis. Atur inter
 
 Selama background polling aktif, jangan memanggil method lain seperti `sendMessage()`, `getUpdates()`, atau `request()` dari `loop()` maupun task lain. Operasi bot dilakukan dari callback agar satu object tidak diakses bersamaan oleh beberapa task. Callback boleh menggunakan method kirim pesan.
 
-Ukuran stack default adalah 8192 byte. Kebutuhan stack bergantung pada callback dan proses aplikasi; ukur penggunaan stack ketika mengembangkan firmware produksi.
+Ukuran stack default adalah 8192 byte. Kebutuhan stack bergantung pada callback dan proses aplikasi; ukur penggunaan stack ketika mengembangkan firmware produksi. Object `AViShaTelegram` harus tetap hidup selama task berjalan; deklarasikan sebagai object global atau pastikan masa hidupnya lebih panjang daripada task.
 
 ## Reliability: koneksi, retry, dan token
 
