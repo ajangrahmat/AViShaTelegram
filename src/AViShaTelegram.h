@@ -7,6 +7,7 @@
 struct AViShaTelegramMessage {
   int64_t updateId;
   String chatId;
+  String chatType; // private, group, or supergroup.
   String userId;
   String username;
   String firstName;
@@ -16,6 +17,8 @@ struct AViShaTelegramMessage {
 
   AViShaTelegramMessage();
   bool isCommand() const;
+  bool isGroup() const; // true for group and supergroup chats.
+  bool isPrivateChat() const;
 };
 
 // Manual Telegram Bot API client. The sketch controls polling and command flow.
@@ -26,8 +29,24 @@ public:
   // Configuration. Connect WiFi in the sketch before begin().
   void setBotToken(const char *token);
   void setDefaultChatId(const char *chatId);
-  void setAllowedChatId(const char *chatId); // Empty = no chat filter.
-  void setAllowedUserId(const char *userId); // Empty = no sender filter.
+
+  // Legacy single-ID setters. Each one clears its list and sets zero or one ID.
+  void setAllowedChatId(const char *chatId);
+  void setAllowedUserId(const char *userId);
+
+  // Allowlist management. Empty list = no filter for that category.
+  // Multiple IDs in the same list use OR; chat and user lists use AND.
+  // Maximum: 20 chat IDs and 20 user IDs.
+  bool addAllowedChatId(const char *chatId);
+  bool removeAllowedChatId(const char *chatId);
+  void clearAllowedChats();
+  uint8_t getAllowedChatCount() const;
+
+  bool addAllowedUserId(const char *userId);
+  bool removeAllowedUserId(const char *userId);
+  void clearAllowedUsers();
+  uint8_t getAllowedUserCount() const;
+
   void setTimeout(unsigned long timeoutMs);
   void setUpdateLimit(uint8_t limit);        // 1..10 messages per getUpdates call.
   void setInsecureTLS(bool enabled);         // Testing only.
@@ -83,11 +102,14 @@ private:
 
   static const uint8_t MAX_MESSAGES = 10;
   static const uint8_t MAX_HEADERS = 10;
+  static const uint8_t MAX_ALLOWED_IDS = 20;
 
   String _botToken;
   String _defaultChatId;
-  String _allowedChatId;
-  String _allowedUserId;
+  String _allowedChatIds[MAX_ALLOWED_IDS];
+  String _allowedUserIds[MAX_ALLOWED_IDS];
+  uint8_t _allowedChatCount;
+  uint8_t _allowedUserCount;
   String _rawResponse;
   const char *_rootCA;
   unsigned long _timeout;
@@ -105,6 +127,7 @@ private:
   String _url(const String &method) const;
   void _configureTLS(class WiFiClientSecure &client) const;
   bool _hasHeader(const char *name) const;
+  bool _isAllowed(const String &chatId, const String &userId) const;
   void _parseCommand(AViShaTelegramMessage &message) const;
   bool _performRequest(
     const String &method,

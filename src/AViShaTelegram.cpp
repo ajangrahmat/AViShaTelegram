@@ -19,6 +19,14 @@ bool AViShaTelegramMessage::isCommand() const {
   return command.length() > 0;
 }
 
+bool AViShaTelegramMessage::isGroup() const {
+  return chatType == "group" || chatType == "supergroup";
+}
+
+bool AViShaTelegramMessage::isPrivateChat() const {
+  return chatType == "private";
+}
+
 AViShaTelegram::AViShaTelegram() {
   _rootCA = nullptr;
   _timeout = 15000;
@@ -29,6 +37,8 @@ AViShaTelegram::AViShaTelegram() {
   _messageCount = 0;
   _updateLimit = MAX_MESSAGES;
   _headerCount = 0;
+  _allowedChatCount = 0;
+  _allowedUserCount = 0;
 }
 
 void AViShaTelegram::setBotToken(const char *token) {
@@ -40,11 +50,105 @@ void AViShaTelegram::setDefaultChatId(const char *chatId) {
 }
 
 void AViShaTelegram::setAllowedChatId(const char *chatId) {
-  _allowedChatId = chatId ? chatId : "";
+  clearAllowedChats();
+  if (chatId && chatId[0]) addAllowedChatId(chatId);
 }
 
 void AViShaTelegram::setAllowedUserId(const char *userId) {
-  _allowedUserId = userId ? userId : "";
+  clearAllowedUsers();
+  if (userId && userId[0]) addAllowedUserId(userId);
+}
+
+bool AViShaTelegram::addAllowedChatId(const char *chatId) {
+  if (!chatId) return false;
+
+  String id = chatId;
+  id.trim();
+  if (id.length() == 0) return false;
+
+  for (uint8_t i = 0; i < _allowedChatCount; i++) {
+    if (_allowedChatIds[i] == id) return true;
+  }
+
+  if (_allowedChatCount >= MAX_ALLOWED_IDS) return false;
+  _allowedChatIds[_allowedChatCount++] = id;
+  return true;
+}
+
+bool AViShaTelegram::removeAllowedChatId(const char *chatId) {
+  if (!chatId) return false;
+
+  String id = chatId;
+  id.trim();
+
+  for (uint8_t i = 0; i < _allowedChatCount; i++) {
+    if (_allowedChatIds[i] != id) continue;
+
+    for (uint8_t j = i; j + 1 < _allowedChatCount; j++) {
+      _allowedChatIds[j] = _allowedChatIds[j + 1];
+    }
+    _allowedChatIds[--_allowedChatCount] = "";
+    return true;
+  }
+
+  return false;
+}
+
+void AViShaTelegram::clearAllowedChats() {
+  for (uint8_t i = 0; i < _allowedChatCount; i++) {
+    _allowedChatIds[i] = "";
+  }
+  _allowedChatCount = 0;
+}
+
+uint8_t AViShaTelegram::getAllowedChatCount() const {
+  return _allowedChatCount;
+}
+
+bool AViShaTelegram::addAllowedUserId(const char *userId) {
+  if (!userId) return false;
+
+  String id = userId;
+  id.trim();
+  if (id.length() == 0) return false;
+
+  for (uint8_t i = 0; i < _allowedUserCount; i++) {
+    if (_allowedUserIds[i] == id) return true;
+  }
+
+  if (_allowedUserCount >= MAX_ALLOWED_IDS) return false;
+  _allowedUserIds[_allowedUserCount++] = id;
+  return true;
+}
+
+bool AViShaTelegram::removeAllowedUserId(const char *userId) {
+  if (!userId) return false;
+
+  String id = userId;
+  id.trim();
+
+  for (uint8_t i = 0; i < _allowedUserCount; i++) {
+    if (_allowedUserIds[i] != id) continue;
+
+    for (uint8_t j = i; j + 1 < _allowedUserCount; j++) {
+      _allowedUserIds[j] = _allowedUserIds[j + 1];
+    }
+    _allowedUserIds[--_allowedUserCount] = "";
+    return true;
+  }
+
+  return false;
+}
+
+void AViShaTelegram::clearAllowedUsers() {
+  for (uint8_t i = 0; i < _allowedUserCount; i++) {
+    _allowedUserIds[i] = "";
+  }
+  _allowedUserCount = 0;
+}
+
+uint8_t AViShaTelegram::getAllowedUserCount() const {
+  return _allowedUserCount;
 }
 
 void AViShaTelegram::setTimeout(unsigned long timeoutMs) {
@@ -167,13 +271,14 @@ bool AViShaTelegram::getUpdates(uint8_t longPollSeconds) {
     String chatId = int64ToString(messageObject["chat"]["id"].as<int64_t>());
     String userId = int64ToString(messageObject["from"]["id"].as<int64_t>());
 
-    // If both filters are configured, both must match.
-    if (_allowedChatId.length() > 0 && chatId != _allowedChatId) continue;
-    if (_allowedUserId.length() > 0 && userId != _allowedUserId) continue;
+    // A configured chat list and user list must both match.
+    // IDs inside each list are alternatives (OR).
+    if (!_isAllowed(chatId, userId)) continue;
 
     AViShaTelegramMessage &message = _messages[_messageCount];
     message.updateId = updateId;
     message.chatId = chatId;
+    message.chatType = messageObject["chat"]["type"].as<String>();
     message.userId = userId;
     message.username = messageObject["from"]["username"].as<String>();
     message.firstName = messageObject["from"]["first_name"].as<String>();
@@ -184,6 +289,30 @@ bool AViShaTelegram::getUpdates(uint8_t longPollSeconds) {
   }
 
   return true;
+}
+
+bool AViShaTelegram::_isAllowed(
+  const String &chatId,
+  const String &userId
+) const {
+  bool chatMatched = (_allowedChatCount == 0);
+  for (uint8_t i = 0; i < _allowedChatCount; i++) {
+    if (_allowedChatIds[i] == chatId) {
+      chatMatched = true;
+      break;
+    }
+  }
+  if (!chatMatched) return false;
+
+  bool userMatched = (_allowedUserCount == 0);
+  for (uint8_t i = 0; i < _allowedUserCount; i++) {
+    if (_allowedUserIds[i] == userId) {
+      userMatched = true;
+      break;
+    }
+  }
+
+  return userMatched;
 }
 
 uint8_t AViShaTelegram::getMessageCount() const {
