@@ -96,7 +96,7 @@ Ukuran stack default adalah 8192 byte. Kebutuhan stack bergantung pada callback 
 
 ## Reliability: koneksi, retry, dan token
 
-- `setWiFiAutoReconnect(true)` mengaktifkan auto-reconnect Wi-Fi ESP32. Library tidak menyimpan SSID/password dan tidak menggantikan pemanggilan `WiFi.begin()` di sketch.
+- `setWiFiAutoReconnect(true)` mengaktifkan auto-reconnect Wi-Fi ESP32 (aktif secara default). Library tidak menyimpan SSID/password dan tidak menggantikan pemanggilan `WiFi.begin()` di sketch.
 - `isWiFiConnected()` memeriksa status Wi-Fi saat ini.
 - `isReady()` bernilai true jika `begin()` sudah berhasil dan Wi-Fi sedang terhubung. Ini bukan koneksi Telegram persisten; library membuat koneksi HTTPS baru untuk setiap request.
 - `setMaxRetries(2)` mengatur jumlah retry (maksimum 5). Default 2.
@@ -159,7 +159,7 @@ Helper pesan mengekspos pesan teks dari `message.text`. Media, callback query, e
 | `setTimeout(ms)` | Timeout HTTP default |
 | `setWiFiAutoReconnect(enabled)` | Mengaktifkan/menonaktifkan auto reconnect Wi-Fi |
 | `isWiFiConnected()` / `isReady()` | Memeriksa status Wi-Fi dan kesiapan library |
-| `setMaxRetries(n)` | Jumlah retry otomatis; maksimum 5 |
+| `setMaxRetries(n)` / `getMaxRetries()` | Jumlah retry otomatis; maksimum 5 |
 | `setRetryDelay(ms)` | Jeda awal exponential backoff |
 | `getRetryAfter()` | Nilai retry_after terakhir dari Telegram |
 | `validateToken()` / `getBotUsername()` | Memvalidasi token melalui getMe dan membaca username bot |
