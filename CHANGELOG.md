@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0
+- Add Wi-Fi auto-reconnect configuration and connection-state helpers.
+- Add configurable retry with exponential backoff for transient GET failures.
+- Handle Telegram HTTP 429 using the Bot API retry_after parameter.
+- Avoid automatic retries of uncertain POST failures to reduce duplicate messages.
+- Add getMe token validation and bot username access.
+- Add managed FreeRTOS background polling with start, stop, and status methods.
+- Add persistent offset and reliability examples.
+
+
 ## 1.3.0
 - Add allowlists for up to 20 chat IDs and 20 user IDs.
 - Add add/remove/clear/count methods for chat and user allowlists.
