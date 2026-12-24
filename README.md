@@ -1,4 +1,4 @@
-# AViShaTelegram 1.3.0
+# AViShaTelegram 1.4.0
 
 Library client Telegram Bot API untuk ESP32. Library tidak menjalankan command, tidak membalas otomatis, dan tidak melakukan polling otomatis. Sketch menentukan kapan mengambil pesan, command apa yang tersedia, siapa yang boleh mengakses bot, dan bagaimana membalasnya.
 
@@ -12,7 +12,9 @@ Buka **File > Examples > AViShaTelegram** setelah library diinstal.
 4. \`04_AccessControl\` — membatasi satu chat dan satu pengirim.
 5. \`05_Combined_AI_Telegram\` — contoh integrasi dengan library AViShaAI.
 6. \`06_MultiChatUserAccess\` — allowlist beberapa chat/grup dan beberapa user sekaligus.
-7. \`07_AsyncPolling\` — polling Telegram di FreeRTOS task agar \`loop()\` utama tetap berjalan.
+7. `07_AsyncPolling` — background polling dengan API start/stop di library.
+8. `08_PersistentOffset` — menyimpan offset Telegram menggunakan Preferences/NVS.
+9. `09_ReliabilityStatus` — retry, auto reconnect awareness, dan validasi token.
 
 ## Contoh dasar
 
@@ -82,9 +84,31 @@ if (bot.getUpdates()) {
 
 Library tidak memanggil \`getUpdates()\` dari \`loop()\` secara otomatis. Atur interval polling dengan \`millis()\` di sketch agar mudah dikombinasikan dengan sensor, aktuator, atau task lain.
 
-## Contoh background polling
+## Background polling
 
-\`07_AsyncPolling\` menjalankan \`getUpdates(0)\` di FreeRTOS task terpisah. Dengan begitu, \`loop()\` utama tetap dapat menjalankan pekerjaan lain saat task Telegram menunggu jaringan. Pemanggilan HTTP tetap blocking di dalam task tersebut. Selama task aktif, jangan panggil method \`bot\` dari \`loop()\` atau task lain karena object library dipakai oleh task Telegram.
+`startAsyncPolling(callback, context, intervalMs, longPollSeconds)` menjalankan polling di FreeRTOS task. Callback berjalan di dalam task tersebut. Pemanggilan HTTP tetap blocking di task Telegram, tetapi `loop()` utama dapat berjalan bersamaan.
+
+`stopAsyncPolling()` meminta task berhenti dengan aman setelah request aktif dan batch pesan yang diterima selesai diproses. Periksa `isAsyncPolling()` untuk mengetahui apakah task masih berjalan. Jangan memulai task baru sampai task sebelumnya benar-benar berhenti.
+
+Selama background polling aktif, jangan memanggil method lain seperti `sendMessage()`, `getUpdates()`, atau `request()` dari `loop()` maupun task lain. Operasi bot dilakukan dari callback agar satu object tidak diakses bersamaan oleh beberapa task. Callback boleh menggunakan method kirim pesan.
+
+Ukuran stack default adalah 8192 byte. Kebutuhan stack bergantung pada callback dan proses aplikasi; ukur penggunaan stack ketika mengembangkan firmware produksi.
+
+## Reliability: koneksi, retry, dan token
+
+- `setWiFiAutoReconnect(true)` mengaktifkan auto-reconnect Wi-Fi ESP32. Library tidak menyimpan SSID/password dan tidak menggantikan pemanggilan `WiFi.begin()` di sketch.
+- `isWiFiConnected()` memeriksa status Wi-Fi saat ini.
+- `isReady()` bernilai true jika `begin()` sudah berhasil dan Wi-Fi sedang terhubung. Ini bukan koneksi Telegram persisten; library membuat koneksi HTTPS baru untuk setiap request.
+- `setMaxRetries(2)` mengatur jumlah retry (maksimum 5). Default 2.
+- `setRetryDelay(500)` mengatur jeda awal retry dalam milidetik. Retry normal memakai exponential backoff hingga 30 detik.
+- HTTP 429 mengikuti nilai `parameters.retry_after` dari Telegram. Nilainya dapat dibaca lewat `getRetryAfter()`.
+- GET dapat diulang pada kegagalan jaringan sementara, timeout, HTTP 408/425/429, atau HTTP 5xx. POST hanya diulang jika request belum terkirim atau Telegram secara eksplisit menolak dengan HTTP 429, untuk mengurangi risiko pesan duplikat.
+- `validateToken()` memanggil `getMe` untuk memeriksa token dan mengambil username melalui `getBotUsername()`.
+- Retry bersifat blocking. Pada background polling, waktu tunggu retry hanya memblokir task Telegram, bukan `loop()` utama.
+
+## Offset persisten
+
+Contoh `08_PersistentOffset` menunjukkan cara menyimpan `getOffset()` ke Preferences/NVS. Contoh menyimpan offset setelah seluruh pesan dalam satu batch selesai diproses. Penyimpanan offset adalah pilihan aplikasi; library tidak memaksa penggunaan Preferences.
 
 ## Data pesan
 
@@ -133,6 +157,14 @@ Helper pesan mengekspos pesan teks dari \`message.text\`. Media, callback query,
 | \`clearAllowedUsers()\` | Mengosongkan allowlist user |
 | \`getAllowedUserCount()\` | Jumlah user dalam allowlist |
 | \`setTimeout(ms)\` | Timeout HTTP default |
+| `setWiFiAutoReconnect(enabled)` | Mengaktifkan/menonaktifkan auto reconnect Wi-Fi |
+| `isWiFiConnected()` / `isReady()` | Memeriksa status Wi-Fi dan kesiapan library |
+| `setMaxRetries(n)` | Jumlah retry otomatis; maksimum 5 |
+| `setRetryDelay(ms)` | Jeda awal exponential backoff |
+| `getRetryAfter()` | Nilai retry_after terakhir dari Telegram |
+| `validateToken()` / `getBotUsername()` | Memvalidasi token melalui getMe dan membaca username bot |
+| `startAsyncPolling(callback, ...)` | Memulai polling di FreeRTOS task |
+| `stopAsyncPolling()` / `isAsyncPolling()` | Meminta berhenti dan memeriksa status task |
 | \`setUpdateLimit(n)\` | Jumlah update yang diminta, 1–10 |
 | \`setHeader(name, value)\` | Header HTTP tambahan; maksimum 10 |
 | \`clearHeaders()\` | Menghapus header tambahan |
@@ -176,3 +208,8 @@ Offset diperbarui untuk update yang diterima, termasuk update non-teks dan pesan
 
 - ESP32 Arduino Core
 - ArduinoJson 7.x
+
+
+## Catatan background task
+
+Jangan mengakses satu object `AViShaTelegram` dari beberapa task secara bersamaan. Gunakan callback background untuk mengirim balasan, dan gunakan `stopAsyncPolling()` untuk meminta task berhenti. Fungsi stop bersifat graceful dan tidak memotong request HTTPS yang sedang berlangsung.
