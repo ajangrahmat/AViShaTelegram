@@ -39,6 +39,17 @@ AViShaTelegram::AViShaTelegram() {
   _headerCount = 0;
   _allowedChatCount = 0;
   _allowedUserCount = 0;
+  _wifiAutoReconnect = true;
+  _maxRetries = 2;
+  _retryDelayMs = 500;
+  _retryAfter = 0;
+  _asyncRunning = false;
+  _asyncStopRequested = false;
+  _asyncTaskHandle = nullptr;
+  _asyncCallback = nullptr;
+  _asyncCallbackContext = nullptr;
+  _asyncPollIntervalMs = 1000;
+  _asyncLongPollSeconds = 0;
 }
 
 void AViShaTelegram::setBotToken(const char *token) {
@@ -47,6 +58,19 @@ void AViShaTelegram::setBotToken(const char *token) {
 
 void AViShaTelegram::setDefaultChatId(const char *chatId) {
   _defaultChatId = chatId ? chatId : "";
+}
+
+void AViShaTelegram::setWiFiAutoReconnect(bool enabled) {
+  _wifiAutoReconnect = enabled;
+  WiFi.setAutoReconnect(enabled);
+}
+
+bool AViShaTelegram::isWiFiConnected() const {
+  return WiFi.status() == WL_CONNECTED;
+}
+
+bool AViShaTelegram::isReady() const {
+  return _started && isWiFiConnected();
 }
 
 void AViShaTelegram::setAllowedChatId(const char *chatId) {
@@ -155,6 +179,23 @@ void AViShaTelegram::setTimeout(unsigned long timeoutMs) {
   _timeout = timeoutMs;
 }
 
+void AViShaTelegram::setMaxRetries(uint8_t retries) {
+  if (retries > MAX_RETRIES) retries = MAX_RETRIES;
+  _maxRetries = retries;
+}
+
+void AViShaTelegram::setRetryDelay(uint16_t baseDelayMs) {
+  _retryDelayMs = baseDelayMs;
+}
+
+uint8_t AViShaTelegram::getMaxRetries() const {
+  return _maxRetries;
+}
+
+uint32_t AViShaTelegram::getRetryAfter() const {
+  return _retryAfter;
+}
+
 void AViShaTelegram::setUpdateLimit(uint8_t limit) {
   if (limit < 1) limit = 1;
   if (limit > MAX_MESSAGES) limit = MAX_MESSAGES;
@@ -206,8 +247,35 @@ bool AViShaTelegram::begin() {
     return false;
   }
 
+  WiFi.setAutoReconnect(_wifiAutoReconnect);
   _started = true;
   return true;
+}
+
+bool AViShaTelegram::validateToken() {
+  _botUsername = "";
+  String response;
+
+  if (!requestGet("getMe", "", response)) return false;
+
+  JsonDocument doc;
+  DeserializationError error = deserializeJson(doc, response);
+  if (error) {
+    _lastError = String("JSON getMe tidak valid: ") + error.c_str();
+    return false;
+  }
+
+  _botUsername = doc["result"]["username"].as<String>();
+  if (_botUsername.length() == 0) {
+    _lastError = "Respons getMe tidak memuat username bot.";
+    return false;
+  }
+
+  return true;
+}
+
+const String &AViShaTelegram::getBotUsername() const {
+  return _botUsername;
 }
 
 bool AViShaTelegram::getUpdates(uint8_t longPollSeconds) {
@@ -389,74 +457,240 @@ bool AViShaTelegram::_performRequest(
   response = "";
   _rawResponse = "";
   _lastError = "";
+  _retryAfter = 0;
 
   if (!_started) {
     _lastError = "Telegram belum dimulai. Panggil begin().";
     return false;
   }
 
-  if (WiFi.status() != WL_CONNECTED) {
-    _lastError = "WiFi tidak terhubung.";
-    return false;
-  }
-
-  WiFiClientSecure client;
-  _configureTLS(client);
-
-  HTTPClient http;
-  http.setTimeout(timeoutMs);
-
-  String url = _url(method);
-  if (!usePost && queryString.length() > 0) {
-    url += queryString.startsWith("?") ? queryString : "?" + queryString;
-  }
-
-  if (!http.begin(client, url)) {
-    _lastError = "Gagal memulai koneksi Telegram.";
-    return false;
-  }
-
-  if (usePost && !_hasHeader("Content-Type")) {
-    http.addHeader("Content-Type", "application/json");
-  }
-
-  for (uint8_t i = 0; i < _headerCount; i++) {
-    http.addHeader(_headers[i].name, _headers[i].value);
-  }
-
-  _httpCode = usePost ? http.POST(body) : http.GET();
-  response = _httpCode > 0 ? http.getString() : "";
-  _rawResponse = response;
-
-  if (_httpCode <= 0) {
-    _lastError = http.errorToString(_httpCode);
-  }
-
-  http.end();
-
-  if (_httpCode != 200) {
-    if (_lastError.length() == 0) {
-      _lastError = "Telegram HTTP error: " + String(_httpCode);
+  for (uint8_t attempt = 0; attempt <= _maxRetries; attempt++) {
+    if (!isWiFiConnected()) {
+      _httpCode = 0;
+      _lastError = "WiFi tidak terhubung. Tunggu hingga koneksi pulih.";
+      return false;
     }
-    return false;
-  }
 
-  JsonDocument doc;
-  DeserializationError error = deserializeJson(doc, response);
-  if (error) {
-    _lastError = String("JSON Telegram tidak valid: ") + error.c_str();
-    return false;
-  }
+    WiFiClientSecure client;
+    _configureTLS(client);
 
-  if (!(doc["ok"] | false)) {
-    _lastError = doc["description"].as<String>();
-    if (_lastError.length() == 0) {
-      _lastError = "Telegram API mengembalikan error.";
+    HTTPClient http;
+    http.setTimeout(timeoutMs);
+
+    String url = _url(method);
+    if (!usePost && queryString.length() > 0) {
+      url += queryString.startsWith("?") ? queryString : "?" + queryString;
     }
+
+    bool requestSent = false;
+    response = "";
+
+    if (!http.begin(client, url)) {
+      _httpCode = 0;
+      _lastError = "Gagal memulai koneksi Telegram.";
+    } else {
+      if (usePost && !_hasHeader("Content-Type")) {
+        http.addHeader("Content-Type", "application/json");
+      }
+
+      for (uint8_t i = 0; i < _headerCount; i++) {
+        http.addHeader(_headers[i].name, _headers[i].value);
+      }
+
+      requestSent = true;
+      _httpCode = usePost ? http.POST(body) : http.GET();
+      response = _httpCode > 0 ? http.getString() : "";
+      if (_httpCode <= 0) {
+        _lastError = http.errorToString(_httpCode);
+      }
+      http.end();
+    }
+
+    _rawResponse = response;
+
+    if (response.length() > 0) {
+      JsonDocument errorDoc;
+      if (!deserializeJson(errorDoc, response)) {
+        _retryAfter = errorDoc["parameters"]["retry_after"] | 0;
+      }
+    }
+
+    if (_httpCode == 200) {
+      JsonDocument doc;
+      DeserializationError error = deserializeJson(doc, response);
+      if (error) {
+        _lastError = String("JSON Telegram tidak valid: ") + error.c_str();
+        return false;
+      }
+
+      if (doc["ok"] | false) {
+        _lastError = "";
+        return true;
+      }
+
+      _lastError = doc["description"].as<String>();
+      if (_lastError.length() == 0) {
+        _lastError = "Telegram API mengembalikan error.";
+      }
+      if (_retryAfter == 0 || attempt >= _maxRetries) return false;
+    } else {
+      if (_lastError.length() == 0) {
+        _lastError = "Telegram HTTP error: " + String(_httpCode);
+      }
+
+      const bool retryableStatus =
+        _httpCode == 408 ||
+        _httpCode == 425 ||
+        _httpCode == 429 ||
+        (_httpCode >= 500 && _httpCode <= 599);
+
+      const bool retryablePost = !requestSent || _httpCode == 429;
+      const bool retryableGet = !requestSent || _httpCode <= 0 || retryableStatus;
+
+      if (attempt >= _maxRetries ||
+          (usePost ? !retryablePost : !retryableGet)) {
+        if (_httpCode == 429 && _retryAfter > 0) {
+          _lastError += " (retry_after: " + String(_retryAfter) + " detik)";
+        }
+        return false;
+      }
+    }
+
+    if (attempt >= _maxRetries) return false;
+
+    uint64_t waitMs = 0;
+    if (_retryAfter > 0) {
+      waitMs = (uint64_t)_retryAfter * 1000ULL;
+    } else {
+      uint32_t backoff = _retryDelayMs;
+      for (uint8_t i = 0; i < attempt && backoff < 30000UL; i++) {
+        backoff *= 2;
+        if (backoff > 30000UL) backoff = 30000UL;
+      }
+      waitMs = backoff;
+    }
+
+    while (waitMs > 0) {
+      if (_asyncRunning && _asyncStopRequested) {
+        _lastError = "Retry dibatalkan karena background polling dihentikan.";
+        return false;
+      }
+
+      const uint32_t slice = waitMs > 250ULL ? 250UL : (uint32_t)waitMs;
+      delay(slice);
+      waitMs -= slice;
+    }
+  }
+
+  return false;
+}
+
+
+bool AViShaTelegram::startAsyncPolling(
+  MessageCallback callback,
+  void *context,
+  uint32_t pollIntervalMs,
+  uint8_t longPollSeconds,
+  uint32_t taskStackSize,
+  UBaseType_t taskPriority
+) {
+  if (!_started) {
+    _lastError = "Telegram belum dimulai. Panggil begin() sebelum startAsyncPolling().";
     return false;
   }
 
+  if (!callback) {
+    _lastError = "Callback pesan tidak boleh kosong.";
+    return false;
+  }
+
+  if (_asyncRunning || _asyncTaskHandle != nullptr) {
+    _lastError = "Background polling sudah berjalan atau sedang dihentikan.";
+    return false;
+  }
+
+  if (longPollSeconds > 50) longPollSeconds = 50;
+  if (pollIntervalMs < 100) pollIntervalMs = 100;
+  if (taskStackSize < 8192) taskStackSize = 8192;
+
+  _asyncCallback = callback;
+  _asyncCallbackContext = context;
+  _asyncPollIntervalMs = pollIntervalMs;
+  _asyncLongPollSeconds = longPollSeconds;
+  _asyncStopRequested = false;
+  _asyncRunning = true;
+
+  const BaseType_t result = xTaskCreate(
+    _asyncTaskEntry,
+    "AViShaTelegram",
+    taskStackSize,
+    this,
+    taskPriority,
+    &_asyncTaskHandle
+  );
+
+  if (result != pdPASS) {
+    _asyncTaskHandle = nullptr;
+    _asyncRunning = false;
+    _asyncCallback = nullptr;
+    _asyncCallbackContext = nullptr;
+    _lastError = "Gagal membuat FreeRTOS task. Periksa ketersediaan heap dan stack.";
+    return false;
+  }
+
+  _lastError = "";
   return true;
+}
+
+void AViShaTelegram::stopAsyncPolling() {
+  if (_asyncRunning) _asyncStopRequested = true;
+}
+
+bool AViShaTelegram::isAsyncPolling() const {
+  return _asyncRunning;
+}
+
+void AViShaTelegram::_asyncTaskEntry(void *parameter) {
+  AViShaTelegram *self = static_cast<AViShaTelegram *>(parameter);
+  if (self) self->_asyncTaskLoop();
+  vTaskDelete(nullptr);
+}
+
+void AViShaTelegram::_asyncTaskLoop() {
+  uint32_t lastReconnectAttempt = 0;
+
+  while (!_asyncStopRequested) {
+    if (!isWiFiConnected()) {
+      const uint32_t now = millis();
+      if (_wifiAutoReconnect &&
+          (lastReconnectAttempt == 0 || now - lastReconnectAttempt >= 5000UL)) {
+        WiFi.reconnect();
+        lastReconnectAttempt = now;
+      }
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
+
+    if (getUpdates(_asyncLongPollSeconds)) {
+      const uint8_t count = getMessageCount();
+      for (uint8_t i = 0; i < count; i++) {
+        AViShaTelegramMessage message;
+        if (!getMessage(i, message)) continue;
+        if (_asyncCallback) {
+          _asyncCallback(message, _asyncCallbackContext);
+        }
+      }
+    }
+
+    if (!_asyncStopRequested && _asyncPollIntervalMs > 0) {
+      vTaskDelay(pdMS_TO_TICKS(_asyncPollIntervalMs));
+    }
+  }
+
+  _asyncCallback = nullptr;
+  _asyncCallbackContext = nullptr;
+  _asyncTaskHandle = nullptr;
+  _asyncRunning = false;
 }
 
 int AViShaTelegram::getHTTPCode() const { return _httpCode; }
