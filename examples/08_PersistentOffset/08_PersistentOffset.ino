@@ -16,6 +16,8 @@ Preferences preferences;
 
 const unsigned long POLL_INTERVAL_MS = 1000;
 unsigned long lastPoll = 0;
+int64_t persistedOffset = 0;
+bool preferencesReady = false;
 
 void connectWiFi() {
   WiFi.mode(WIFI_STA);
@@ -27,8 +29,12 @@ void setup() {
   Serial.begin(115200);
   connectWiFi();
 
-  preferences.begin("avisha-tg", false);
-  const int64_t savedOffset = preferences.getLong64("offset", 0);
+  preferencesReady = preferences.begin("avisha-tg", false);
+  const int64_t savedOffset = preferencesReady ? preferences.getLong64("offset", 0) : 0;
+  persistedOffset = savedOffset;
+  if (!preferencesReady) {
+    Serial.println("Preferences init failed; offset will not persist.");
+  }
 
   bot.setBotToken(BOT_TOKEN);
   bot.setDefaultChatId(CHAT_ID);
@@ -81,5 +87,12 @@ void loop() {
     }
   }
 
-  preferences.putLong64("offset", bot.getOffset());
+  const int64_t currentOffset = bot.getOffset();
+  if (preferencesReady && currentOffset != persistedOffset) {
+    if (preferences.putLong64("offset", currentOffset) == sizeof(int64_t)) {
+      persistedOffset = currentOffset;
+    } else {
+      Serial.println("Failed to save Telegram offset to NVS.");
+    }
+  }
 }
