@@ -6,19 +6,19 @@ Library client Telegram Bot API untuk ESP32. Library tidak menjalankan command, 
 
 Buka **File > Examples > AViShaTelegram** setelah library diinstal.
 
-1. \`01_SendMessage\` — mengirim pesan keluar saja.
-2. \`02_ManualPolling\` — polling manual, membaca pesan, parsing command, dan membuat balasan sendiri.
-3. \`03_RawBotAPI\` — menggunakan method Bot API lain melalui raw GET dan POST.
-4. \`04_AccessControl\` — membatasi satu chat dan satu pengirim.
-5. \`05_Combined_AI_Telegram\` — contoh integrasi dengan library AViShaAI.
-6. \`06_MultiChatUserAccess\` — allowlist beberapa chat/grup dan beberapa user sekaligus.
+1. `01_SendMessage` — mengirim pesan keluar saja.
+2. `02_ManualPolling` — polling manual, membaca pesan, parsing command, dan membuat balasan sendiri.
+3. `03_RawBotAPI` — menggunakan method Bot API lain melalui raw GET dan POST.
+4. `04_AccessControl` — membatasi satu chat dan satu pengirim.
+5. `05_Combined_AI_Telegram` — contoh integrasi dengan library AViShaAI.
+6. `06_MultiChatUserAccess` — allowlist beberapa chat/grup dan beberapa user sekaligus.
 7. `07_AsyncPolling` — background polling dengan API start/stop di library.
 8. `08_PersistentOffset` — menyimpan offset Telegram menggunakan Preferences/NVS.
 9. `09_ReliabilityStatus` — retry, auto reconnect awareness, dan validasi token.
 
 ## Contoh dasar
 
-\`\`\`cpp
+```cpp
 AViShaTelegram bot;
 
 bot.setBotToken(BOT_TOKEN);
@@ -31,13 +31,13 @@ if (!bot.begin()) {
 }
 
 bot.sendMessage("ESP32 online.");
-\`\`\`
+```
 
 ## Multi-chat dan multi-user
 
 Versi 1.3.0 mendukung maksimal 20 Chat ID dan 20 User ID. Tambahkan ID yang diizinkan satu per satu:
 
-\`\`\`cpp
+```cpp
 bot.addAllowedChatId("-1001234567890"); // Grup 1
 bot.addAllowedChatId("-1009876543210"); // Grup 2
 bot.addAllowedChatId("123456789");      // Chat pribadi
@@ -45,7 +45,7 @@ bot.addAllowedChatId("123456789");      // Chat pribadi
 bot.addAllowedUserId("111111111"); // User 1
 bot.addAllowedUserId("222222222"); // User 2
 bot.addAllowedUserId("333333333"); // User 3
-\`\`\`
+```
 
 Aturan filternya:
 
@@ -53,23 +53,23 @@ Aturan filternya:
 - Beberapa ID di daftar user juga menggunakan **OR**. Pengirim boleh salah satu user yang terdaftar.
 - Jika kedua daftar diisi, daftar chat dan daftar user menggunakan **AND**. Pesan harus berasal dari chat yang diizinkan sekaligus dikirim oleh user yang diizinkan.
 - Daftar kosong berarti tidak ada filter untuk kategori tersebut. Contohnya, isi daftar chat saja untuk mengizinkan semua anggota dari grup-grup yang terdaftar.
-- ID duplikat tidak ditambahkan dua kali. \`addAllowed...\` mengembalikan \`false\` jika ID kosong atau kapasitas sudah penuh.
+- ID duplikat tidak ditambahkan dua kali. `addAllowed...` mengembalikan `false` jika ID kosong atau kapasitas sudah penuh.
 
 Untuk menghapus atau mengatur ulang daftar:
 
-\`\`\`cpp
+```cpp
 bot.removeAllowedChatId("-1001234567890");
 bot.removeAllowedUserId("222222222");
 
 bot.clearAllowedChats();
 bot.clearAllowedUsers();
-\`\`\`
+```
 
-Fungsi lama \`setAllowedChatId()\` dan \`setAllowedUserId()\` tetap tersedia agar sketch versi sebelumnya tetap kompatibel. Setter tersebut menghapus daftar kategori terkait, lalu mengisinya dengan satu ID. Berikan \`nullptr\` atau string kosong untuk menghapus filter kategori itu.
+Fungsi lama `setAllowedChatId()` dan `setAllowedUserId()` tetap tersedia agar sketch versi sebelumnya tetap kompatibel. Setter tersebut menghapus daftar kategori terkait, lalu mengisinya dengan satu ID. Berikan `nullptr` atau string kosong untuk menghapus filter kategori itu.
 
 ## Contoh polling manual
 
-\`\`\`cpp
+```cpp
 if (bot.getUpdates()) {
   for (uint8_t i = 0; i < bot.getMessageCount(); i++) {
     AViShaTelegramMessage message;
@@ -80,9 +80,9 @@ if (bot.getUpdates()) {
     }
   }
 }
-\`\`\`
+```
 
-Library tidak memanggil \`getUpdates()\` dari \`loop()\` secara otomatis. Atur interval polling dengan \`millis()\` di sketch agar mudah dikombinasikan dengan sensor, aktuator, atau task lain.
+Library tidak memanggil `getUpdates()` dari `loop()` secara otomatis. Atur interval polling dengan `millis()` di sketch agar mudah dikombinasikan dengan sensor, aktuator, atau task lain.
 
 ## Background polling
 
@@ -112,23 +112,23 @@ Contoh `08_PersistentOffset` menunjukkan cara menyimpan `getOffset()` ke Prefere
 
 ## Data pesan
 
-\`AViShaTelegramMessage\` menyediakan:
+`AViShaTelegramMessage` menyediakan:
 
-- \`updateId\` — ID update Telegram.
-- \`chatId\` — ID chat dalam bentuk String.
-- \`chatType\` — jenis chat: \`private\`, \`group\`, atau \`supergroup\`.
-- \`userId\` — ID pengirim dalam bentuk String.
-- \`username\` dan \`firstName\` — identitas publik dari pengirim.
-- \`text\` — isi pesan.
-- \`command\` — command tanpa \`/\` dan tanpa mention bot, misalnya \`ask\`.
-- \`args\` — teks setelah command, misalnya \`Jelaskan ESP32\`.
-- \`isCommand()\` — true jika pesan diawali command.
-- \`isGroup()\` — true jika chat bertipe group atau supergroup.
-- \`isPrivateChat()\` — true jika chat bertipe private.
+- `updateId` — ID update Telegram.
+- `chatId` — ID chat dalam bentuk String.
+- `chatType` — jenis chat: `private`, `group`, atau `supergroup`.
+- `userId` — ID pengirim dalam bentuk String.
+- `username` dan `firstName` — identitas publik dari pengirim.
+- `text` — isi pesan.
+- `command` — command tanpa `/` dan tanpa mention bot, misalnya `ask`.
+- `args` — teks setelah command, misalnya `Jelaskan ESP32`.
+- `isCommand()` — true jika pesan diawali command.
+- `isGroup()` — true jika chat bertipe group atau supergroup.
+- `isPrivateChat()` — true jika chat bertipe private.
 
 Contoh pemeriksaan jenis chat:
 
-\`\`\`cpp
+```cpp
 if (message.isGroup()) {
   Serial.println("Pesan berasal dari grup.");
 }
@@ -136,27 +136,27 @@ if (message.isGroup()) {
 if (message.isPrivateChat()) {
   Serial.println("Pesan berasal dari chat pribadi.");
 }
-\`\`\`
+```
 
-Helper pesan mengekspos pesan teks dari \`message.text\`. Media, callback query, edited message, dan update jenis lain dapat ditangani dengan menambah parser sendiri atau menggunakan raw API.
+Helper pesan mengekspos pesan teks dari `message.text`. Media, callback query, edited message, dan update jenis lain dapat ditangani dengan menambah parser sendiri atau menggunakan raw API.
 
 ## API
 
 | Fungsi | Kegunaan |
 |---|---|
-| \`setBotToken(token)\` | Mengatur token bot |
-| \`setDefaultChatId(chatId)\` | Chat tujuan untuk \`sendMessage()\` |
-| \`setAllowedChatId(chatId)\` | Mengganti daftar chat dengan nol atau satu ID |
-| \`addAllowedChatId(chatId)\` | Menambahkan chat ke allowlist; maksimum 20 |
-| \`removeAllowedChatId(chatId)\` | Menghapus chat dari allowlist |
-| \`clearAllowedChats()\` | Mengosongkan allowlist chat |
-| \`getAllowedChatCount()\` | Jumlah chat dalam allowlist |
-| \`setAllowedUserId(userId)\` | Mengganti daftar user dengan nol atau satu ID |
-| \`addAllowedUserId(userId)\` | Menambahkan user ke allowlist; maksimum 20 |
-| \`removeAllowedUserId(userId)\` | Menghapus user dari allowlist |
-| \`clearAllowedUsers()\` | Mengosongkan allowlist user |
-| \`getAllowedUserCount()\` | Jumlah user dalam allowlist |
-| \`setTimeout(ms)\` | Timeout HTTP default |
+| `setBotToken(token)` | Mengatur token bot |
+| `setDefaultChatId(chatId)` | Chat tujuan untuk `sendMessage()` |
+| `setAllowedChatId(chatId)` | Mengganti daftar chat dengan nol atau satu ID |
+| `addAllowedChatId(chatId)` | Menambahkan chat ke allowlist; maksimum 20 |
+| `removeAllowedChatId(chatId)` | Menghapus chat dari allowlist |
+| `clearAllowedChats()` | Mengosongkan allowlist chat |
+| `getAllowedChatCount()` | Jumlah chat dalam allowlist |
+| `setAllowedUserId(userId)` | Mengganti daftar user dengan nol atau satu ID |
+| `addAllowedUserId(userId)` | Menambahkan user ke allowlist; maksimum 20 |
+| `removeAllowedUserId(userId)` | Menghapus user dari allowlist |
+| `clearAllowedUsers()` | Mengosongkan allowlist user |
+| `getAllowedUserCount()` | Jumlah user dalam allowlist |
+| `setTimeout(ms)` | Timeout HTTP default |
 | `setWiFiAutoReconnect(enabled)` | Mengaktifkan/menonaktifkan auto reconnect Wi-Fi |
 | `isWiFiConnected()` / `isReady()` | Memeriksa status Wi-Fi dan kesiapan library |
 | `setMaxRetries(n)` | Jumlah retry otomatis; maksimum 5 |
@@ -165,23 +165,23 @@ Helper pesan mengekspos pesan teks dari \`message.text\`. Media, callback query,
 | `validateToken()` / `getBotUsername()` | Memvalidasi token melalui getMe dan membaca username bot |
 | `startAsyncPolling(callback, ...)` | Memulai polling di FreeRTOS task |
 | `stopAsyncPolling()` / `isAsyncPolling()` | Meminta berhenti dan memeriksa status task |
-| \`setUpdateLimit(n)\` | Jumlah update yang diminta, 1–10 |
-| \`setHeader(name, value)\` | Header HTTP tambahan; maksimum 10 |
-| \`clearHeaders()\` | Menghapus header tambahan |
-| \`setCACert(ca)\` | Memasang root CA untuk validasi TLS |
-| \`setInsecureTLS(true)\` | Menonaktifkan validasi TLS untuk pengujian saja |
-| \`begin()\` | Memvalidasi token dan koneksi WiFi |
-| \`getUpdates(seconds)\` | Mengambil pesan secara manual; long poll 0–50 detik |
-| \`getMessageCount()\` | Jumlah pesan teks yang lolos filter |
-| \`getMessage(index, message)\` | Menyalin pesan berdasarkan index |
-| \`sendMessage(text, parseMode)\` | Mengirim ke default chat |
-| \`sendMessageTo(chatId, text, parseMode)\` | Mengirim ke chat tertentu |
-| \`request(method, json, response)\` | Raw Bot API POST JSON |
-| \`requestGet(method, query, response)\` | Raw Bot API GET dengan query opsional |
-| \`getHTTPCode()\` | HTTP status terakhir |
-| \`getOffset()\` / \`setOffset()\` | Membaca/mengatur offset polling |
-| \`getRawResponse()\` | Body JSON response terakhir |
-| \`getLastError()\` | Pesan error terakhir |
+| `setUpdateLimit(n)` | Jumlah update yang diminta, 1–10 |
+| `setHeader(name, value)` | Header HTTP tambahan; maksimum 10 |
+| `clearHeaders()` | Menghapus header tambahan |
+| `setCACert(ca)` | Memasang root CA untuk validasi TLS |
+| `setInsecureTLS(true)` | Menonaktifkan validasi TLS untuk pengujian saja |
+| `begin()` | Memvalidasi konfigurasi token dan koneksi Wi-Fi; belum memanggil getMe |
+| `getUpdates(seconds)` | Mengambil pesan secara manual; long poll 0–50 detik |
+| `getMessageCount()` | Jumlah pesan teks yang lolos filter |
+| `getMessage(index, message)` | Menyalin pesan berdasarkan index |
+| `sendMessage(text, parseMode)` | Mengirim ke default chat |
+| `sendMessageTo(chatId, text, parseMode)` | Mengirim ke chat tertentu |
+| `request(method, json, response)` | Raw Bot API POST JSON |
+| `requestGet(method, query, response)` | Raw Bot API GET dengan query opsional |
+| `getHTTPCode()` | HTTP status terakhir |
+| `getOffset()` / `setOffset()` | Membaca/mengatur offset polling |
+| `getRawResponse()` | Body JSON response terakhir |
+| `getLastError()` | Pesan error terakhir |
 
 ## Catatan untuk grup Telegram
 
@@ -191,18 +191,18 @@ Dokumentasi: [Telegram Bot Features — Group Chats and Privacy Mode](https://co
 
 ## Polling dan timeout
 
-\`getUpdates(5)\` meminta Telegram menunggu update hingga 5 detik. Library otomatis menaikkan timeout HTTP minimum menjadi sekitar 10 detik untuk memberi margin koneksi. Untuk penggunaan umum, polling non-blocking dengan \`getUpdates(0)\` dan interval \`millis()\` memberi kontrol lebih besar kepada sketch.
+`getUpdates(5)` meminta Telegram menunggu update hingga 5 detik. Library otomatis menaikkan timeout HTTP minimum menjadi sekitar 10 detik untuk memberi margin koneksi. Untuk penggunaan umum, polling non-blocking dengan `getUpdates(0)` dan interval `millis()` memberi kontrol lebih besar kepada sketch.
 
-Offset diperbarui untuk update yang diterima, termasuk update non-teks dan pesan yang ditolak oleh filter akses. Jika perangkat reboot dan ingin melanjutkan offset lama, simpan \`getOffset()\` ke penyimpanan nonvolatile dan panggil \`setOffset()\` sebelum polling.
+Offset diperbarui untuk update yang diterima, termasuk update non-teks dan pesan yang ditolak oleh filter akses. Jika perangkat reboot dan ingin melanjutkan offset lama, simpan `getOffset()` ke penyimpanan nonvolatile dan panggil `setOffset()` sebelum polling.
 
 ## Catatan keamanan
 
-- \`setInsecureTLS(true)\` hanya untuk pengujian. Gunakan \`setCACert()\` pada perangkat produksi.
+- `setInsecureTLS(true)` hanya untuk pengujian. Gunakan `setCACert()` pada perangkat produksi.
 - Token bot bersifat rahasia. Jangan unggah token ke repository publik.
 - Tanpa allowlist, library menerima pesan dari semua chat dan user yang diteruskan Telegram.
 - Allowlist membatasi pesan yang diteruskan ke sketch, bukan hak akses untuk setiap command. Atur role, admin, dan izin command di sketch sesuai kebutuhan aplikasi.
-- \`sendMessageTo()\` dapat mengirim ke chat ID yang ditentukan sketch; fungsi ini tidak dibatasi oleh allowlist pesan masuk.
-- Satu pemanggilan \`getUpdates()\` bersifat blocking selama waktu long polling yang dipilih.
+- `sendMessageTo()` dapat mengirim ke chat ID yang ditentukan sketch; fungsi ini tidak dibatasi oleh allowlist pesan masuk.
+- Satu pemanggilan `getUpdates()` bersifat blocking selama waktu long polling yang dipilih.
 
 ## Dependency dan target
 
