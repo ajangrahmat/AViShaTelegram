@@ -12,6 +12,7 @@ Buka **File > Examples > AViShaTelegram** setelah library diinstal.
 4. \`04_AccessControl\` — membatasi satu chat dan satu pengirim.
 5. \`05_Combined_AI_Telegram\` — contoh integrasi dengan library AViShaAI.
 6. \`06_MultiChatUserAccess\` — allowlist beberapa chat/grup dan beberapa user sekaligus.
+7. \`07_AsyncPolling\` — polling Telegram di FreeRTOS task agar \`loop()\` utama tetap berjalan.
 
 ## Contoh dasar
 
@@ -80,6 +81,10 @@ if (bot.getUpdates()) {
 \`\`\`
 
 Library tidak memanggil \`getUpdates()\` dari \`loop()\` secara otomatis. Atur interval polling dengan \`millis()\` di sketch agar mudah dikombinasikan dengan sensor, aktuator, atau task lain.
+
+## Contoh background polling
+
+\`07_AsyncPolling\` menjalankan \`getUpdates(0)\` di FreeRTOS task terpisah. Dengan begitu, \`loop()\` utama tetap dapat menjalankan pekerjaan lain saat task Telegram menunggu jaringan. Pemanggilan HTTP tetap blocking di dalam task tersebut. Selama task aktif, jangan panggil method \`bot\` dari \`loop()\` atau task lain karena object library dipakai oleh task Telegram.
 
 ## Data pesan
 
