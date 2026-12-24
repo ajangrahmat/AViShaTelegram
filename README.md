@@ -15,6 +15,7 @@ Buka **File > Examples > AViShaTelegram** setelah library diinstal.
 7. `07_AsyncPolling` — background polling dengan API start/stop di library.
 8. `08_PersistentOffset` — menyimpan offset Telegram menggunakan Preferences/NVS.
 9. `09_ReliabilityStatus` — retry, auto reconnect awareness, dan validasi token.
+10. `10_FreeRTOSDiagnostics` — memeriksa DNS, heap internal, dan sisa stack saat polling dari FreeRTOS task.
 
 ## Contoh dasar
 
@@ -109,6 +110,12 @@ Ukuran stack default adalah 8192 byte. Kebutuhan stack bergantung pada callback 
 ## Offset persisten
 
 Contoh `08_PersistentOffset` menunjukkan cara menyimpan `getOffset()` ke Preferences/NVS. Contoh menyimpan offset setelah seluruh pesan dalam satu batch selesai diproses. Penyimpanan offset adalah pilihan aplikasi; library tidak memaksa penggunaan Preferences.
+
+## Diagnostik FreeRTOS
+
+Contoh `10_FreeRTOSDiagnostics` adalah contoh diagnostik terpisah yang menggunakan task buatan sketch. Contoh ini mencetak hasil DNS lookup `api.telegram.org`, free heap, free internal heap, largest internal heap block, dan stack high-water mark sebelum serta sesudah request.
+
+Gunakan contoh ini saat menyelidiki kegagalan HTTPS yang hanya muncul dari FreeRTOS task. Bandingkan hasil DNS, heap, stack, HTTP code, dan error dengan contoh polling manual yang berhasil. Contoh ini bukan pengganti `07_AsyncPolling`; untuk aplikasi normal, gunakan API background polling yang dikelola library.
 
 ## Data pesan
 
@@ -208,7 +215,6 @@ Offset diperbarui untuk update yang diterima, termasuk update non-teks dan pesan
 
 - ESP32 Arduino Core
 - ArduinoJson 7.x
-
 
 ## Catatan background task
 
