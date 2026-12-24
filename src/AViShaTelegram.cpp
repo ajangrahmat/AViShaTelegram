@@ -185,6 +185,7 @@ void AViShaTelegram::setMaxRetries(uint8_t retries) {
 }
 
 void AViShaTelegram::setRetryDelay(uint16_t baseDelayMs) {
+  if (baseDelayMs > 30000) baseDelayMs = 30000;
   _retryDelayMs = baseDelayMs;
 }
 
