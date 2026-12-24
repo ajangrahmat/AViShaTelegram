@@ -465,6 +465,7 @@ bool AViShaTelegram::_performRequest(
   }
 
   for (uint8_t attempt = 0; attempt <= _maxRetries; attempt++) {
+    _retryAfter = 0;
     if (!isWiFiConnected()) {
       _httpCode = 0;
       _lastError = "WiFi tidak terhubung. Tunggu hingga koneksi pulih.";
