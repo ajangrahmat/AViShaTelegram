@@ -32,12 +32,16 @@ void onTelegramMessage(const AViShaTelegramMessage &message, void *context) {
   }
   else if (message.command == "help") {
     telegram->sendMessageTo(message.chatId,
-      "/start - Mulai bot\n/status - Status ESP32\n/help - Bantuan");
+      "/start - Mulai bot\n/status - Status ESP32\n/stop - Hentikan polling\n/help - Bantuan");
   }
   else if (message.command == "status") {
     String reply = "ESP32 online\n";
     reply += "WiFi RSSI: " + String(WiFi.RSSI()) + " dBm";
     telegram->sendMessageTo(message.chatId, reply);
+  }
+  else if (message.command == "stop") {
+    telegram->sendMessageTo(message.chatId, "Background polling dihentikan.");
+    telegram->stopAsyncPolling();
   }
   else {
     telegram->sendMessageTo(message.chatId, "Perintah tidak dikenal. Kirim /help.");
