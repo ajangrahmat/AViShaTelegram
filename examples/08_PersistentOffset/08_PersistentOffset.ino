@@ -72,6 +72,8 @@ void loop() {
     return;
   }
 
+  bool batchHandled = true;
+
   for (uint8_t i = 0; i < bot.getMessageCount(); i++) {
     AViShaTelegramMessage message;
     if (!bot.getMessage(i, message)) continue;
@@ -80,11 +82,22 @@ void loop() {
       String reply = "ESP32 online\n";
       reply += "IP: " + WiFi.localIP().toString() + "\n";
       reply += "RSSI: " + String(WiFi.RSSI()) + " dBm";
-      bot.sendMessageTo(message.chatId, reply);
+      if (!bot.sendMessageTo(message.chatId, reply)) batchHandled = false;
     }
     else if (message.command == "help") {
-      bot.sendMessageTo(message.chatId, "/status - Status ESP32\n/help - Bantuan");
+      if (!bot.sendMessageTo(message.chatId, "/status - Status ESP32\n/help - Bantuan")) {
+        batchHandled = false;
+      }
     }
+  }
+
+  // If a reply failed, rewind to the last persisted offset and retry the
+  // batch later. This is at-least-once processing, so replies may repeat if
+  // a previous message in the same batch was already delivered.
+  if (!batchHandled) {
+    bot.setOffset(persistedOffset);
+    lastPoll = 0;
+    return;
   }
 
   const int64_t currentOffset = bot.getOffset();
