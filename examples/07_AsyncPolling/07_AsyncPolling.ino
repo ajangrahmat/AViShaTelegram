@@ -63,16 +63,16 @@ void handleTelegramMessage(const AViShaTelegramMessage &message) {
 
   if (message.command == "start") {
     bot.sendMessageTo(message.chatId,
-      "ESP32 Telegram bot aktif.\\nKirim /help untuk melihat perintah.");
+      "ESP32 Telegram bot aktif.\nKirim /help untuk melihat perintah.");
   }
   else if (message.command == "help") {
     bot.sendMessageTo(message.chatId,
-      "/start - Mulai bot\\n"
-      "/status - Status ESP32\\n"
+      "/start - Mulai bot\n"
+      "/status - Status ESP32\n"
       "/help - Bantuan");
   }
   else if (message.command == "status") {
-    String reply = "ESP32 online\\n";
+    String reply = "ESP32 online\n";
     reply += "WiFi RSSI: " + String(WiFi.RSSI()) + " dBm";
     bot.sendMessageTo(message.chatId, reply);
   }
@@ -90,7 +90,7 @@ void telegramTask(void *parameter) {
       continue;
     }
 
-    Serial.println("\\n[TG] --- Before Telegram request ---");
+    Serial.println("\n[TG] --- Before Telegram request ---");
 
     IPAddress telegramIP;
     const bool dnsOK = WiFi.hostByName("api.telegram.org", telegramIP);
@@ -121,7 +121,7 @@ void telegramTask(void *parameter) {
         }
       }
     } else {
-      Serial.printf("[TG] HTTP code: %d\\n", bot.getHTTPCode());
+      Serial.printf("[TG] HTTP code: %d\n", bot.getHTTPCode());
       Serial.print("[TG] Error: ");
       Serial.println(bot.getLastError());
     }
